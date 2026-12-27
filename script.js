@@ -298,7 +298,7 @@ let revealObserver = null;
 function renderPublicSite(data) {
   publicData = data;
   applyTheme(data);
-  document.title = `${data.namaSekolah || 'Informasi Sekolah'} — Kelompok Bermain`;
+  document.title = data.namaSekolah || 'KB Family';
   document.querySelector('meta[name="description"]').content = data.deskripsiHero;
   document.querySelectorAll('[data-school-name]').forEach((element) => {
     element.textContent = data.namaSekolah;
@@ -307,8 +307,8 @@ function renderPublicSite(data) {
   const titleParts = data.slogan.split(',');
   const heroTitle = document.querySelector('#hero-title');
   heroTitle.innerHTML = titleParts.length > 1
-    ? `${escapeHTML(titleParts.shift())}, <span>${escapeHTML(titleParts.join(',').trim())}</span>`
-    : escapeHTML(data.slogan);
+    ? `${escapeHTML(data.namaSekolah)}: ${escapeHTML(titleParts.shift())}, <span>${escapeHTML(titleParts.join(',').trim())}</span>`
+    : `${escapeHTML(data.namaSekolah)}: ${escapeHTML(data.slogan)}`;
   setText('#hero-description', data.deskripsiHero);
   setImage(document.querySelector('#hero-photo'), data.fotoHero, `Foto kegiatan anak di ${data.namaSekolah}`);
 
