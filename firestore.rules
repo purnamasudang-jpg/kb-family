@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAllowedAdmin() {
+      return request.auth != null
+        && request.auth.uid in ['GANTI_UID_ADMIN'];
+    }
+
+    match /site/{documentId} {
+      allow read: if documentId == 'content';
+      allow create, update: if documentId == 'content'
+        && isAllowedAdmin()
+        && request.resource.data.keys().hasOnly(['content', 'sectionSettings', 'updatedAt'])
+        && request.resource.data.content is map
+        && request.resource.data.sectionSettings is map;
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

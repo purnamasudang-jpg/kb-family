@@ -417,6 +417,7 @@ h1, h2, h3, p { margin-top: 0; }
 .security-note { margin: 23px 0 0 !important; padding: 13px 15px; border-radius: 14px; background: #fff3d3; color: #716034 !important; font-size: 10px !important; }
 .security-note strong { color: #594719; }
 .security-note code, .admin-login-card code, .admin-storage-note code { padding: 2px 5px; border-radius: 5px; background: rgba(255,255,255,.7); font-size: .95em; }
+.public-page [data-page-section][hidden], .public-page a[hidden], .admin-page [hidden] { display: none !important; }
 .admin-shell[hidden], .admin-login-card[hidden] { display: none !important; }
 .admin-title-row { display: flex; justify-content: space-between; align-items: start; gap: 28px; margin-bottom: 17px; }
 .admin-title-row h1 { margin-bottom: 7px; }
@@ -447,6 +448,15 @@ h1, h2, h3, p { margin-top: 0; }
 .color-field { display: flex; align-items: center; gap: 10px; color: #536457; font-size: 10px; font-weight: 600; }
 .color-field input { width: 42px; height: 36px; padding: 3px; border: 1px solid #dfe6dc; border-radius: 9px; background: white; cursor: pointer; }
 .admin-section-help { margin: 13px 0 -7px; color: var(--muted); font-size: 10px; }
+.admin-layout-editor { margin-top: 13px; }
+.admin-layout-editor h2 { margin: 0; color: var(--ink); font-size: 13px; font-weight: 700; }
+.section-layout-list { display: grid; gap: 8px; margin-top: 16px; }
+.section-layout-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 11px; border: 1px solid #e5e9df; border-radius: 12px; background: #fff; }
+.section-layout-label { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 11px; font-weight: 500; }
+.section-visibility-toggle { width: 16px; height: 16px; accent-color: var(--sage-dark); }
+.section-order-controls { display: flex; gap: 6px; }
+.section-order-button { min-width: 34px; min-height: 31px; padding: 5px 8px; }
+.section-order-button:disabled { cursor: not-allowed; opacity: .45; }
 .admin-collections { display: grid; gap: 13px; margin-top: 13px; }
 .admin-item-count { margin-left: auto; color: var(--muted); font-size: 9px; font-weight: 500; }
 .admin-list-editor { display: grid; gap: 11px; margin-top: 16px; }

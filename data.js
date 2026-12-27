@@ -1,7 +1,4 @@
 const DATA_SEKOLAH = {
-  // GANTI DI SINI: Password pembuka admin. Ini hanya penghalang sederhana di browser, bukan keamanan server.
-  "passwordAdmin": "kbfamily123",
-
   // GANTI DI SINI: Nama, slogan, deskripsi, foto beranda, dan dua kartu kecil di atas foto.
   "namaSekolah": "KB Family",
   "slogan": "Belajar Sambil Bermain, Tumbuh dengan Bahagia",

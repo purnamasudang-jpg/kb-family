@@ -1,6 +1,21 @@
 document.documentElement.classList.add('js-enabled');
 
-const STORAGE_KEY = 'kbFamilyData';
+const FIREBASE_SDK_VERSION = '11.10.0';
+const FIRESTORE_CONTENT_PATH = ['site', 'content'];
+const PAGE_SECTIONS = [
+  { id: 'beranda', label: 'Beranda' },
+  { id: 'keunggulan', label: 'Keunggulan' },
+  { id: 'tentang', label: 'Tentang Kami' },
+  { id: 'visi-misi', label: 'Visi Misi' },
+  { id: 'pembelajaran', label: 'Pembelajaran' },
+  { id: 'rutinitas', label: 'Sehari di KB Family' },
+  { id: 'aktivitas', label: 'Aktivitas Sekolah' },
+  { id: 'guru', label: 'Ruang Guru' },
+  { id: 'testimoni', label: 'Testimoni Orang Tua' },
+  { id: 'faq', label: 'FAQ' },
+  { id: 'pendaftaran', label: 'Pendaftaran' }
+];
+let firebaseClientPromise = null;
 const LIST_CONFIGS = [
   {
     key: 'keunggulan',
@@ -94,13 +109,12 @@ const LIST_CONFIGS = [
 ];
 
 const DATA_COMMENTS = {
-  passwordAdmin: 'Ganti password admin sederhana. Password di situs statis dapat dilihat pengunjung.',
   namaSekolah: 'Ganti nama sekolah.',
   slogan: 'Ganti slogan.',
   deskripsiHero: 'Ganti deskripsi beranda.',
-  fotoHero: 'Ganti tautan foto beranda atau unggah foto dari halaman admin.',
+  fotoHero: 'Ganti tautan foto beranda.',
   kartuHero: 'Ganti kartu informasi kecil di foto beranda.',
-  fotoTentang: 'Ganti tautan foto tentang sekolah atau unggah foto dari halaman admin.',
+  fotoTentang: 'Ganti tautan foto tentang sekolah.',
   judulTentang: 'Ganti judul bagian tentang sekolah.',
   captionTentang: 'Ganti keterangan foto tentang sekolah.',
   nomorWhatsApp: 'Ganti nomor WhatsApp dengan format angka internasional tanpa tanda tambah.',
@@ -132,6 +146,109 @@ function cloneData(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function firebaseConfigIsReady() {
+  const config = window.KB_FAMILY_FIREBASE_CONFIG;
+  return Boolean(config && ['apiKey', 'authDomain', 'projectId', 'appId'].every((key) =>
+    typeof config[key] === 'string' && config[key].trim() && !config[key].includes('GANTI_')
+  ));
+}
+
+async function getFirebaseClient() {
+  if (!firebaseConfigIsReady()) return null;
+  if (!firebaseClientPromise) {
+    const sdkURL = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
+    firebaseClientPromise = Promise.all([
+      import(`${sdkURL}/firebase-app.js`),
+      import(`${sdkURL}/firebase-auth.js`),
+      import(`${sdkURL}/firebase-firestore.js`)
+    ]).then(([appSDK, authSDK, firestoreSDK]) => {
+      const app = appSDK.getApps().length
+        ? appSDK.getApp()
+        : appSDK.initializeApp(window.KB_FAMILY_FIREBASE_CONFIG);
+      const auth = authSDK.getAuth(app);
+      const db = firestoreSDK.getFirestore(app);
+      return {
+        auth,
+        db,
+        doc: firestoreSDK.doc,
+        getDoc: firestoreSDK.getDoc,
+        onSnapshot: firestoreSDK.onSnapshot,
+        setDoc: firestoreSDK.setDoc,
+        serverTimestamp: firestoreSDK.serverTimestamp,
+        signInWithEmailAndPassword: authSDK.signInWithEmailAndPassword,
+        onAuthStateChanged: authSDK.onAuthStateChanged,
+        signOut: authSDK.signOut
+      };
+    }).catch((error) => {
+      firebaseClientPromise = null;
+      throw error;
+    });
+  }
+  return firebaseClientPromise;
+}
+
+function firestoreContentRef(client) {
+  return client.doc(client.db, ...FIRESTORE_CONTENT_PATH);
+}
+
+function normalizeSectionSettings(value) {
+  const validIds = new Set(PAGE_SECTIONS.map((section) => section.id));
+  const requestedOrder = value && Array.isArray(value.order) ? value.order : [];
+  const order = [...new Set(requestedOrder.filter((id) => validIds.has(id)))];
+  PAGE_SECTIONS.forEach(({ id }) => {
+    if (!order.includes(id)) order.push(id);
+  });
+  const requestedHidden = value && Array.isArray(value.hidden) ? value.hidden : [];
+  return {
+    order,
+    hidden: [...new Set(requestedHidden.filter((id) => validIds.has(id)))]
+  };
+}
+
+function applySectionSettings(value) {
+  const settings = normalizeSectionSettings(value);
+  const main = document.querySelector('#konten');
+  const sectionElements = new Map(
+    [...main.querySelectorAll('[data-page-section]')].map((element) => [element.dataset.pageSection, element])
+  );
+  settings.order.forEach((id) => {
+    const section = sectionElements.get(id);
+    if (!section) return;
+    section.hidden = settings.hidden.includes(id);
+    main.append(section);
+  });
+  document.querySelectorAll('.primary-nav a[href^="#"], .site-footer a[href^="#"]').forEach((link) => {
+    const id = link.getAttribute('href').slice(1);
+    const section = sectionElements.get(id);
+    if (section) link.hidden = section.hidden;
+  });
+  return settings;
+}
+
+function buildFirestorePayload(data, sectionSettings) {
+  const content = normalizeData(data);
+  const images = [
+    content.fotoHero,
+    content.fotoTentang,
+    ...content.programPembelajaran.map((item) => item.foto),
+    ...content.aktivitas.map((item) => item.foto),
+    ...content.guru.map((item) => item.foto),
+    ...content.testimoni.map((item) => item.foto)
+  ];
+  if (images.some((image) => image && !safeImageURL(image))) {
+    throw new Error('Gunakan tautan foto HTTPS atau jalur foto lokal yang valid. Foto tidak diunggah ke Firebase Storage.');
+  }
+
+  const payload = {
+    content,
+    sectionSettings: normalizeSectionSettings(sectionSettings)
+  };
+  if (new Blob([JSON.stringify(payload)]).size > 900 * 1024) {
+    throw new Error('Data terlalu besar untuk satu dokumen Firestore. Kurangi panjang teks atau gunakan tautan foto.');
+  }
+  return payload;
+}
+
 function normalizeArray(data, key, fieldNames) {
   const defaults = Array.isArray(DATA_SEKOLAH[key]) ? DATA_SEKOLAH[key] : [];
   const values = Array.isArray(data[key]) ? data[key] : defaults;
@@ -160,6 +277,7 @@ function normalizeData(value) {
   }
 
   const data = { ...cloneData(DATA_SEKOLAH), ...value };
+  delete data.passwordAdmin;
   const arrayFields = {
     kartuHero: ['ikon', 'judul', 'keterangan'],
     keunggulan: ['ikon', 'judul', 'deskripsi'],
@@ -179,7 +297,7 @@ function normalizeData(value) {
   data.misi = Array.isArray(data.misi) ? data.misi.map((item) => String(item ?? '')) : cloneData(DATA_SEKOLAH.misi);
 
   [
-    'passwordAdmin', 'namaSekolah', 'slogan', 'deskripsiHero', 'fotoHero',
+    'namaSekolah', 'slogan', 'deskripsiHero', 'fotoHero',
     'fotoTentang', 'judulTentang', 'captionTentang', 'nomorWhatsApp', 'email', 'alamat',
     'jamOperasional', 'linkGoogleMaps', 'npsn', 'visi', 'catatanVisi',
     'tentangKami', 'catatanAktivitas', 'catatanGuru', 'catatanTestimoni'
@@ -213,9 +331,8 @@ function escapeHTML(value) {
 function safeImageURL(value) {
   const source = String(value ?? '').trim();
   const isHttps = /^https:\/\/[^\s"'<>]+$/i.test(source);
-  const isDataImage = /^data:image\/(?:jpeg|png|webp|gif);base64,[a-z0-9+/=]+$/i.test(source);
   const isRelativeImage = /^(?:\.\/)?[a-z0-9._/-]+\.(?:jpe?g|png|webp|gif)$/i.test(source) && !source.includes('..');
-  return isHttps || isDataImage || isRelativeImage ? source : '';
+  return isHttps || isRelativeImage ? source : '';
 }
 
 function safeWebURL(value) {
@@ -241,18 +358,6 @@ function applyTheme(data) {
   root.style.setProperty('--cream', data.warnaTema.latar);
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.content = data.warnaTema.latar;
-}
-
-let storageReadFailed = false;
-function readStoredData() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? normalizeData(JSON.parse(saved)) : cloneData(DATA_SEKOLAH);
-  } catch (error) {
-    storageReadFailed = true;
-    console.error('Data sekolah dari browser tidak dapat dibaca.', error);
-    return cloneData(DATA_SEKOLAH);
-  }
 }
 
 function setText(selector, value) {
@@ -294,10 +399,12 @@ function formatActivityDate(value) {
 
 let publicData = null;
 let revealObserver = null;
+let currentSectionSettings = normalizeSectionSettings(null);
 
-function renderPublicSite(data) {
+function renderPublicSite(data, sectionSettings = currentSectionSettings) {
   publicData = data;
   applyTheme(data);
+  currentSectionSettings = applySectionSettings(sectionSettings);
   document.title = `${data.namaSekolah || 'KB Family'} Kec. Cibinong`;
   document.querySelectorAll('[data-school-name]').forEach((element) => {
     element.textContent = data.namaSekolah;
@@ -499,7 +606,7 @@ function initReveal() {
 }
 
 function initPublicPage() {
-  renderPublicSite(readStoredData());
+  renderPublicSite(cloneData(DATA_SEKOLAH), currentSectionSettings);
 
   const menuToggle = document.querySelector('.menu-toggle');
   const primaryNav = document.querySelector('#primary-nav');
@@ -635,14 +742,23 @@ function initPublicPage() {
     }
   });
 
-  window.addEventListener('storage', (event) => {
-    if (event.key !== STORAGE_KEY) return;
-    try {
-      publicData = event.newValue ? normalizeData(JSON.parse(event.newValue)) : cloneData(DATA_SEKOLAH);
-      renderPublicSite(publicData);
-    } catch (error) {
-      console.error('Perubahan data sekolah tidak dapat ditampilkan.', error);
-    }
+  getFirebaseClient().then((client) => {
+    if (!client) return;
+    client.onSnapshot(firestoreContentRef(client), (snapshot) => {
+      if (!snapshot.exists()) return;
+      try {
+        const record = snapshot.data();
+        publicData = normalizeData(record.content || record);
+        currentSectionSettings = normalizeSectionSettings(record.sectionSettings);
+        renderPublicSite(publicData, currentSectionSettings);
+      } catch (error) {
+        console.error('Data sekolah di Firestore tidak dapat ditampilkan.', error);
+      }
+    }, (error) => {
+      console.error('Data sekolah di Firestore tidak dapat dimuat. Konten bawaan tetap ditampilkan.', error);
+    });
+  }).catch((error) => {
+    console.error('Firebase gagal dimuat. Konten bawaan tetap ditampilkan.', error);
   });
 }
 
@@ -661,60 +777,39 @@ function createPhotoEditor(field, value, settingsName) {
   const editor = createElement('div', 'photo-editor');
   editor.dataset.photoEditor = field.key;
   const urlInput = createElement('input', 'photo-url');
-  urlInput.type = 'text';
-  urlInput.placeholder = 'Tautan https:// atau unggah foto';
+  urlInput.type = 'url';
+  urlInput.placeholder = 'Tautan https:// foto';
   urlInput.autocomplete = 'off';
   urlInput.setAttribute('aria-label', field.label);
-
-  const storedValue = createElement('input', 'photo-value');
-  storedValue.type = 'hidden';
-  storedValue.value = safeImageURL(value);
-  if (settingsName) storedValue.name = settingsName;
+  urlInput.value = safeImageURL(value);
+  if (settingsName) urlInput.name = settingsName;
   else {
-    storedValue.dataset.field = field.key;
-    storedValue.dataset.fieldType = 'image';
+    urlInput.dataset.field = field.key;
+    urlInput.dataset.fieldType = 'image';
   }
-
-  const uploadLabel = createElement('label', 'upload-button', 'Unggah foto');
-  const uploadInput = createElement('input', 'photo-upload');
-  uploadInput.type = 'file';
-  uploadInput.accept = 'image/*';
-  uploadInput.hidden = true;
-  uploadLabel.append(uploadInput);
 
   const preview = createElement('img', 'photo-preview');
   preview.alt = `Pratinjau ${field.label.toLowerCase()}`;
   const note = createElement('span', 'photo-storage-note');
-
-  if (storedValue.value.startsWith('data:image/')) {
-    urlInput.placeholder = 'Foto tersimpan di browser. Unggah foto lain untuk mengganti.';
-    note.textContent = 'Foto tersimpan di browser ini.';
-  } else {
-    urlInput.value = storedValue.value;
-  }
-  editor.append(urlInput, storedValue, uploadLabel, preview, note);
+  editor.append(urlInput, preview, note);
   updatePhotoPreview(editor);
   return editor;
 }
 
 function updatePhotoPreview(editor) {
   const urlInput = editor.querySelector('.photo-url');
-  const storedValue = editor.querySelector('.photo-value');
   const preview = editor.querySelector('.photo-preview');
   const note = editor.querySelector('.photo-storage-note');
   const enteredValue = urlInput.value.trim();
-  const source = safeImageURL(enteredValue || storedValue.value);
-  if (enteredValue) storedValue.value = source;
+  const source = safeImageURL(enteredValue);
   preview.hidden = !source;
   if (source) preview.src = source;
   else preview.removeAttribute('src');
   if (note) {
     const invalidURL = enteredValue && !source;
     note.textContent = invalidURL
-      ? 'Gunakan tautan HTTPS yang valid atau pilih foto dari perangkat.'
-      : storedValue.value.startsWith('data:image/')
-        ? 'Foto tersimpan di browser ini.'
-        : '';
+      ? 'Gunakan tautan HTTPS yang valid.'
+      : '';
     note.classList.toggle('is-error', Boolean(invalidURL));
   }
 }
@@ -870,77 +965,98 @@ function readAdminForm(currentData) {
   return normalizeData(data);
 }
 
-function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith('image/')) {
-      reject(new Error('Pilih berkas foto yang sesuai.'));
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      reject(new Error('Ukuran foto maksimal 15 MB sebelum diperkecil.'));
-      return;
-    }
-
-    const objectURL = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(objectURL);
-      const maxDimension = 1200;
-      const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const context = canvas.getContext('2d');
-      if (!context) {
-        reject(new Error('Foto tidak dapat diproses oleh browser ini.'));
-        return;
-      }
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      try {
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      } catch {
-        reject(new Error('Foto tidak dapat disimpan. Coba berkas foto lain.'));
-      }
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(objectURL);
-      reject(new Error('Foto tidak dapat dibuka oleh browser ini.'));
-    };
-    image.src = objectURL;
-  });
-}
-
-let adminData = null;
+let firebaseClient = null;
+let adminUser = null;
+let adminData = cloneData(DATA_SEKOLAH);
+let adminSectionSettings = normalizeSectionSettings(null);
 let adminSaveTimer = null;
+let adminSaveQueue = Promise.resolve();
 
 function setAdminStatus(message, isError) {
   const status = document.querySelector('#save-status');
+  if (!status) return;
   status.textContent = message;
   status.classList.toggle('is-error', Boolean(isError));
 }
 
-function commitAdminData() {
+function renderSectionLayoutEditor(value) {
+  const editor = document.querySelector('#section-layout-editor');
+  if (!editor) return;
+  const settings = normalizeSectionSettings(value);
+  editor.replaceChildren();
+
+  settings.order.forEach((id, index) => {
+    const section = PAGE_SECTIONS.find((item) => item.id === id);
+    if (!section) return;
+    const row = createElement('div', 'section-layout-item');
+    row.dataset.sectionId = id;
+    const label = createElement('label', 'section-layout-label');
+    const checkbox = createElement('input', 'section-visibility-toggle');
+    checkbox.type = 'checkbox';
+    checkbox.checked = !settings.hidden.includes(id);
+    checkbox.setAttribute('aria-label', `Tampilkan bagian ${section.label}`);
+    label.append(checkbox, createElement('span', '', section.label));
+
+    const controls = createElement('div', 'section-order-controls');
+    [['up', 'Naikkan', '↑'], ['down', 'Turunkan', '↓']].forEach(([direction, labelText, symbol]) => {
+      const button = createElement('button', 'admin-secondary-button section-order-button', symbol);
+      button.type = 'button';
+      button.dataset.moveSection = direction;
+      button.setAttribute('aria-label', `${labelText} ${section.label}`);
+      button.disabled = direction === 'up' ? index === 0 : index === settings.order.length - 1;
+      controls.append(button);
+    });
+    row.append(label, controls);
+    editor.append(row);
+  });
+}
+
+function readSectionLayoutEditor() {
+  const rows = [...document.querySelectorAll('#section-layout-editor .section-layout-item')];
+  if (!rows.length) return normalizeSectionSettings(adminSectionSettings);
+  return normalizeSectionSettings({
+    order: rows.map((row) => row.dataset.sectionId),
+    hidden: rows.filter((row) => !row.querySelector('.section-visibility-toggle').checked)
+      .map((row) => row.dataset.sectionId)
+  });
+}
+
+async function commitAdminData() {
   window.clearTimeout(adminSaveTimer);
+  adminSaveTimer = null;
+  if (!firebaseClient || !adminUser) {
+    setAdminStatus('Masuk ke Firebase Authentication untuk menyimpan perubahan.', true);
+    return false;
+  }
+
   try {
     const nextData = readAdminForm(adminData);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    const nextSectionSettings = readSectionLayoutEditor();
+    const payload = buildFirestorePayload(nextData, nextSectionSettings);
+    const client = firebaseClient;
+    const save = adminSaveQueue.then(() => client.setDoc(
+      firestoreContentRef(client),
+      { ...payload, updatedAt: client.serverTimestamp() }
+    ));
+    adminSaveQueue = save.catch(() => undefined);
+    await save;
     adminData = nextData;
-    applyTheme(adminData);
-    setAdminStatus('Perubahan tersimpan otomatis. Halaman publik akan mengikuti data terbaru.', false);
+    adminSectionSettings = nextSectionSettings;
+    setAdminStatus('Perubahan tersimpan di Firestore. Situs publik akan menerima pembaruan.', false);
     return true;
   } catch (error) {
-    console.error('Perubahan data sekolah tidak dapat disimpan.', error);
-    setAdminStatus('Perubahan belum tersimpan. Periksa ruang penyimpanan browser atau ukuran foto.', true);
+    console.error('Perubahan data sekolah tidak dapat disimpan ke Firestore.', error);
+    setAdminStatus(error.message || 'Penyimpanan gagal. Periksa koneksi dan Security Rules Firebase.', true);
     return false;
   }
 }
 
 function scheduleAdminSave() {
-  setAdminStatus('Ada perubahan. Menyimpan…', false);
+  setAdminStatus('Ada perubahan. Menyimpan ke Firestore…', false);
   window.clearTimeout(adminSaveTimer);
-  adminSaveTimer = window.setTimeout(commitAdminData, 450);
+  adminSaveTimer = window.setTimeout(() => {
+    void commitAdminData();
+  }, 650);
 }
 
 function serializeDataJS(data) {
@@ -957,14 +1073,6 @@ function serializeDataJS(data) {
 function exportData() {
   try {
     const snapshot = readAdminForm(adminData);
-    let saved = true;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-      adminData = snapshot;
-    } catch (error) {
-      saved = false;
-      console.error('Data tetap akan diekspor, tetapi belum tersimpan di browser.', error);
-    }
     const file = new Blob([serializeDataJS(snapshot)], { type: 'text/javascript;charset=utf-8' });
     const url = URL.createObjectURL(file);
     const link = createElement('a');
@@ -972,10 +1080,7 @@ function exportData() {
     link.download = 'data.js';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setAdminStatus(saved
-      ? 'File data.js berhasil disiapkan untuk diunduh.'
-      : 'File diekspor, tetapi perubahan belum tersimpan di browser. Periksa ruang penyimpanannya.',
-    !saved);
+    setAdminStatus('File data.js berhasil disiapkan untuk diunduh.', false);
   } catch (error) {
     console.error('Data sekolah tidak dapat diekspor.', error);
     setAdminStatus('Data tidak dapat diekspor. Periksa kembali perubahan.', true);
@@ -998,12 +1103,12 @@ function importDataFile(file) {
     return;
   }
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       adminData = parseDataFile(reader.result);
       renderAdminForm(adminData);
       renderCollectionEditors(adminData);
-      if (commitAdminData()) setAdminStatus('Data berhasil diimpor dan disimpan di browser ini.', false);
+      if (await commitAdminData()) setAdminStatus('Data berhasil diimpor dan disimpan di Firestore.', false);
     } catch (error) {
       console.error('File data tidak dapat diimpor.', error);
       setAdminStatus('File tidak dapat dibaca. Pilih data.js hasil Export Data atau file JSON yang valid.', true);
@@ -1013,35 +1118,36 @@ function importDataFile(file) {
   reader.readAsText(file);
 }
 
-function initAdminPage() {
-  adminData = readStoredData();
+async function initAdminPage() {
   const login = document.querySelector('#admin-login');
   const shell = document.querySelector('#admin-shell');
   const loginForm = document.querySelector('#admin-login-form');
+  const configMessage = document.querySelector('#firebase-config-message');
+  const loginStatus = document.querySelector('#login-status');
 
-  function unlockAdmin() {
-    login.hidden = true;
-    shell.hidden = false;
-    renderAdminForm(adminData);
-    renderCollectionEditors(adminData);
-    setAdminStatus(storageReadFailed
-      ? 'Data awal ditampilkan, tetapi penyimpanan lokal tidak dapat dibaca. Perubahan mungkin tidak tersimpan.'
-      : 'Data siap diedit. Perubahan disimpan otomatis.',
-    storageReadFailed);
-  }
-
-  loginForm.addEventListener('submit', (event) => {
+  loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const enteredPassword = loginForm.elements.password.value;
-    if (enteredPassword !== adminData.passwordAdmin) {
-      setText('#login-status', 'Password belum sesuai.');
-      document.querySelector('#login-status').classList.add('is-error');
-      loginForm.reset();
-      loginForm.elements.password.focus();
+    if (!firebaseClient) {
+      setText('#login-status', 'Firebase belum siap. Lengkapi konfigurasi terlebih dahulu.');
       return;
     }
-    document.querySelector('#login-status').classList.remove('is-error');
-    unlockAdmin();
+    loginStatus.classList.remove('is-error');
+    setText('#login-status', 'Memeriksa akun Firebase…');
+    try {
+      await firebaseClient.signInWithEmailAndPassword(
+        firebaseClient.auth,
+        loginForm.elements.email.value.trim(),
+        loginForm.elements.password.value
+      );
+    } catch (error) {
+      console.error('Login Firebase gagal.', error);
+      setText('#login-status', error.code === 'auth/invalid-credential'
+        ? 'Email atau kata sandi tidak sesuai.'
+        : 'Login gagal. Periksa akun Firebase dan koneksi internet.');
+      loginStatus.classList.add('is-error');
+      loginForm.elements.password.value = '';
+      loginForm.elements.password.focus();
+    }
   });
 
   document.querySelector('#school-settings').addEventListener('input', (event) => {
@@ -1057,52 +1163,56 @@ function initAdminPage() {
     if (event.target.matches('.photo-url')) updatePhotoPreview(event.target.closest('.photo-editor'));
     if (event.target.closest('.admin-list-editor')) scheduleAdminSave();
   });
-  shell.addEventListener('change', async (event) => {
-    if (!event.target.matches('.photo-upload')) {
-      if (event.target.closest('.admin-list-editor')) scheduleAdminSave();
-      return;
-    }
-    const file = event.target.files[0];
-    if (!file) return;
-    const editor = event.target.closest('.photo-editor');
-    try {
-      const imageData = await compressImage(file);
-      editor.querySelector('.photo-value').value = imageData;
-      const urlInput = editor.querySelector('.photo-url');
-      urlInput.value = '';
-      urlInput.placeholder = 'Foto tersimpan di browser. Unggah foto lain untuk mengganti.';
-      updatePhotoPreview(editor);
+  shell.addEventListener('change', (event) => {
+    if (event.target.matches('.section-visibility-toggle') || event.target.closest('.admin-list-editor')) {
       scheduleAdminSave();
-    } catch (error) {
-      setAdminStatus(error.message, true);
     }
-    event.target.value = '';
   });
 
   shell.addEventListener('click', (event) => {
+    const moveButton = event.target.closest('[data-move-section]');
+    if (moveButton) {
+      const row = moveButton.closest('.section-layout-item');
+      const sibling = moveButton.dataset.moveSection === 'up'
+        ? row.previousElementSibling
+        : row.nextElementSibling;
+      if (sibling) {
+        if (moveButton.dataset.moveSection === 'up') row.parentNode.insertBefore(row, sibling);
+        else row.parentNode.insertBefore(sibling, row);
+        adminSectionSettings = readSectionLayoutEditor();
+        renderSectionLayoutEditor(adminSectionSettings);
+        scheduleAdminSave();
+      }
+      return;
+    }
+
     const removeButton = event.target.closest('[data-remove-item]');
     if (removeButton) {
       const item = removeButton.closest('.admin-item');
       const list = item.closest('.admin-list-editor');
-      item.remove();
-      const count = list.querySelectorAll('.admin-item').length;
-      list.closest('.admin-section').querySelector('.admin-item-count').textContent = `${count} item`;
+      const config = LIST_CONFIGS.find((entry) => entry.key === list.dataset.collection);
+      const itemIndex = [...list.querySelectorAll('.admin-item')].indexOf(item);
+      if (!config || itemIndex < 0) return;
+      adminData = readAdminForm(adminData);
+      if (config.key === 'pilihanKelas') adminData.pilihanKelas.splice(itemIndex, 1);
+      else adminData[config.key].splice(itemIndex, 1);
+      renderCollectionEditors(adminData);
       scheduleAdminSave();
       return;
     }
 
     const addButton = event.target.closest('[data-add-collection]');
     if (!addButton) return;
-    commitAdminData();
+    adminData = readAdminForm(adminData);
+    adminSectionSettings = readSectionLayoutEditor();
     const config = LIST_CONFIGS.find((entry) => entry.key === addButton.dataset.addCollection);
     if (!config) return;
     const newItem = emptyListItem(config);
     if (config.key === 'pilihanKelas') adminData.pilihanKelas.push(newItem.nilai);
     else adminData[config.key].push(newItem);
     renderCollectionEditors(adminData);
-    const newSection = [...document.querySelectorAll('.admin-list-section')].find((section) =>
-      section.querySelector(`[data-collection="${config.key}"]`)
-    );
+    const newSection = [...document.querySelectorAll('.admin-list-section')]
+      .find((section) => section.querySelector(`[data-collection="${config.key}"]`));
     newSection.open = true;
     scheduleAdminSave();
     newSection.querySelector('.admin-item:last-child input:not([type="hidden"]), .admin-item:last-child textarea')?.focus();
@@ -1117,38 +1227,87 @@ function initAdminPage() {
     button.addEventListener('click', exportData);
   });
 
-  const reset = () => {
-    if (!window.confirm('Reset semua perubahan dan gunakan data awal dari data.js?')) return;
+  const reset = async () => {
+    if (!window.confirm('Reset data Firestore dan gunakan data awal dari data.js?')) return;
     window.clearTimeout(adminSaveTimer);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-      adminData = cloneData(DATA_SEKOLAH);
-      renderAdminForm(adminData);
-      renderCollectionEditors(adminData);
-      applyTheme(adminData);
-      setAdminStatus('Data awal dari data.js sudah dipulihkan.', false);
-    } catch (error) {
-      console.error('Data awal tidak dapat dipulihkan.', error);
-      setAdminStatus('Data awal tidak dapat dipulihkan di browser ini.', true);
-    }
+    adminData = cloneData(DATA_SEKOLAH);
+    adminSectionSettings = normalizeSectionSettings(null);
+    renderAdminForm(adminData);
+    renderCollectionEditors(adminData);
+    renderSectionLayoutEditor(adminSectionSettings);
+    applyTheme(adminData);
+    await commitAdminData();
   };
   document.querySelectorAll('#reset-data, #reset-data-bottom').forEach((button) => {
     button.addEventListener('click', reset);
   });
-  document.querySelector('#admin-logout').addEventListener('click', () => {
-    window.clearTimeout(adminSaveTimer);
-    commitAdminData();
-    shell.hidden = true;
-    login.hidden = false;
-    loginForm.reset();
-    loginForm.elements.password.focus();
+  document.querySelector('#admin-logout').addEventListener('click', async () => {
+    if (!await commitAdminData()) return;
+    try {
+      await firebaseClient.signOut(firebaseClient.auth);
+    } catch (error) {
+      console.error('Logout Firebase gagal.', error);
+      setAdminStatus('Logout gagal. Periksa koneksi internet dan coba kembali.', true);
+    }
   });
 
-  applyTheme(adminData);
+  if (!firebaseConfigIsReady()) {
+    loginForm.hidden = true;
+    configMessage.hidden = false;
+    return;
+  }
+
+  try {
+    firebaseClient = await getFirebaseClient();
+    configMessage.hidden = true;
+  } catch (error) {
+    console.error('Firebase SDK tidak dapat dimuat.', error);
+    loginForm.hidden = true;
+    configMessage.hidden = false;
+    configMessage.textContent = 'Firebase SDK tidak dapat dimuat. Periksa koneksi internet dan muat ulang halaman.';
+    return;
+  }
+
+  firebaseClient.onAuthStateChanged(firebaseClient.auth, async (user) => {
+    adminUser = user;
+    if (!user) {
+      shell.hidden = true;
+      login.hidden = false;
+      loginForm.reset();
+      return;
+    }
+
+    setText('#login-status', 'Memuat data sekolah dari Firestore…');
+    try {
+      const snapshot = await firebaseClient.getDoc(firestoreContentRef(firebaseClient));
+      if (adminUser !== user) return;
+      const record = snapshot.exists() ? snapshot.data() : null;
+      adminData = normalizeData(record && record.content ? record.content : DATA_SEKOLAH);
+      adminSectionSettings = normalizeSectionSettings(record && record.sectionSettings);
+      renderAdminForm(adminData);
+      renderCollectionEditors(adminData);
+      renderSectionLayoutEditor(adminSectionSettings);
+      login.hidden = true;
+      shell.hidden = false;
+      setAdminStatus(`Data siap diedit untuk ${user.email || 'akun admin'}. Perubahan disimpan ke Firestore.`, false);
+    } catch (error) {
+      if (adminUser !== user) return;
+      console.error('Data sekolah tidak dapat dimuat dari Firestore.', error);
+      shell.hidden = true;
+      login.hidden = false;
+      loginStatus.textContent = 'Tidak dapat memuat data Firestore. Periksa Security Rules dan koneksi.';
+      loginStatus.classList.add('is-error');
+      await firebaseClient.signOut(firebaseClient.auth);
+    }
+  }, (error) => {
+    console.error('Status login Firebase tidak dapat diperiksa.', error);
+    setText('#login-status', 'Status login tidak dapat diperiksa. Muat ulang halaman.');
+    loginStatus.classList.add('is-error');
+  });
 }
 
 if (document.body.classList.contains('admin-page')) {
-  initAdminPage();
+  void initAdminPage();
 } else {
   initPublicPage();
 }

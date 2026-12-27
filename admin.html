@@ -10,7 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <script src="data.js" defer></script>
-    <script src="script.js?v=kb-family-seo-1" defer></script>
+    <script src="firebase-config.js" defer></script>
+    <script src="script.js?v=firebase-cms-1" defer></script>
   </head>
   <body class="admin-page">
     <a class="skip-link" href="#admin-main">Lewati ke panel admin</a>
@@ -27,14 +28,16 @@
       <section class="admin-login-card" id="admin-login">
         <p class="eyebrow">Area pengelola</p>
         <h1>Masuk ke panel admin</h1>
-        <p>Masukkan password admin yang tersimpan di <code>data.js</code>.</p>
+        <p>Masuk menggunakan akun admin Firebase yang telah diizinkan.</p>
         <form id="admin-login-form">
-          <label class="admin-label" for="admin-password">Password admin</label>
+          <label class="admin-label" for="admin-email">Email admin</label>
+          <input id="admin-email" name="email" type="email" autocomplete="username" required>
+          <label class="admin-label" for="admin-password">Kata sandi</label>
           <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
           <button class="button button-green" type="submit">Masuk <span aria-hidden="true">→</span></button>
           <p class="admin-status" id="login-status" role="status" aria-live="polite"></p>
         </form>
-        <p class="security-note"><strong>Catatan keamanan:</strong> website statis tidak dapat merahasiakan password. Siapa pun dapat melihat isi <code>data.js</code>; password ini hanya penghalang sederhana di browser, bukan perlindungan data sensitif.</p>
+        <p class="security-note" id="firebase-config-message" hidden>Firebase belum dikonfigurasi. Setelah konfigurasi Firebase Authentication dan Firestore selesai, halaman ini akan menerima akun admin.</p>
       </section>
 
       <section class="admin-shell" id="admin-shell" hidden>
@@ -42,7 +45,7 @@
           <div>
             <p class="eyebrow">Pengaturan situs</p>
             <h1>Edit informasi sekolah</h1>
-            <p>Perubahan tersimpan otomatis di browser ini dan dapat dibaca halaman publik.</p>
+            <p>Perubahan tersimpan di Firestore dan dibaca oleh halaman publik.</p>
           </div>
           <div class="admin-toolbar">
             <a class="admin-secondary-button" href="index.html">Lihat situs</a>
@@ -55,7 +58,7 @@
         </div>
 
         <p class="admin-save-status" id="save-status" role="status" aria-live="polite">Memuat data sekolah…</p>
-        <div class="admin-storage-note">Data disimpan di <code>localStorage</code> pada browser ini. Gunakan <strong>Export Data</strong> untuk menyimpan salinan atau memindahkan perubahan ke perangkat lain.</div>
+        <div class="admin-storage-note">Foto menggunakan tautan HTTPS; situs ini tidak mengunggah foto ke Firebase Storage. Data hanya dapat diubah oleh UID admin yang diizinkan dalam Firestore Security Rules.</div>
 
         <form class="admin-settings" id="school-settings" autocomplete="off">
           <details class="admin-section" open>
@@ -67,8 +70,7 @@
               <div class="admin-field admin-field-wide">
                 <span class="admin-label">Foto beranda</span>
                 <div class="photo-editor" data-photo-editor="fotoHero">
-                  <input class="photo-url" type="text" placeholder="https://... atau foto yang diunggah">
-                  <label class="upload-button">Unggah foto<input class="photo-upload" type="file" accept="image/*" hidden></label>
+                  <input class="photo-url" type="url" placeholder="https://... tautan foto">
                   <img class="photo-preview" alt="Pratinjau foto beranda" hidden>
                 </div>
               </div>
@@ -81,8 +83,7 @@
               <div class="admin-field admin-field-wide">
                 <span class="admin-label">Foto tentang sekolah</span>
                 <div class="photo-editor" data-photo-editor="fotoTentang">
-                  <input class="photo-url" type="text" placeholder="https://... atau foto yang diunggah">
-                  <label class="upload-button">Unggah foto<input class="photo-upload" type="file" accept="image/*" hidden></label>
+                  <input class="photo-url" type="url" placeholder="https://... tautan foto">
                   <img class="photo-preview" alt="Pratinjau foto tentang sekolah" hidden>
                 </div>
               </div>
@@ -126,6 +127,12 @@
             </div>
           </details>
         </form>
+
+        <section class="admin-section admin-layout-editor">
+          <h2>Bagian halaman depan</h2>
+          <p class="admin-section-help">Pilih bagian yang ditampilkan dan gunakan tombol untuk mengatur urutannya.</p>
+          <div id="section-layout-editor" class="section-layout-list"></div>
+        </section>
 
         <div class="admin-collections" id="collection-editors"></div>
         <div class="admin-bottom-actions">
