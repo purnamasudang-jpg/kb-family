@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#FFF8EC">
+    <title>Panel Admin Sekolah</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="data.js" defer></script>
+    <script src="script.js" defer></script>
+  </head>
+  <body class="admin-page">
+    <a class="skip-link" href="#admin-main">Lewati ke panel admin</a>
+
+    <header class="admin-header">
+      <a class="brand" href="index.html">
+        <span class="brand-icon" aria-hidden="true">KB</span>
+        <span class="brand-name"><span id="admin-school-name">Admin Sekolah</span><small>Panel pengelolaan</small></span>
+      </a>
+      <a class="admin-public-link" href="index.html">Lihat halaman publik <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main class="admin-main section-wrap" id="admin-main">
+      <section class="admin-login-card" id="admin-login">
+        <p class="eyebrow">Area pengelola</p>
+        <h1>Masuk ke panel admin</h1>
+        <p>Masukkan password admin yang tersimpan di <code>data.js</code>.</p>
+        <form id="admin-login-form">
+          <label class="admin-label" for="admin-password">Password admin</label>
+          <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+          <button class="button button-green" type="submit">Masuk <span aria-hidden="true">→</span></button>
+          <p class="admin-status" id="login-status" role="status" aria-live="polite"></p>
+        </form>
+        <p class="security-note"><strong>Catatan keamanan:</strong> website statis tidak dapat merahasiakan password. Siapa pun dapat melihat isi <code>data.js</code>; password ini hanya penghalang sederhana di browser, bukan perlindungan data sensitif.</p>
+      </section>
+
+      <section class="admin-shell" id="admin-shell" hidden>
+        <div class="admin-title-row">
+          <div>
+            <p class="eyebrow">Pengaturan situs</p>
+            <h1>Edit informasi sekolah</h1>
+            <p>Perubahan tersimpan otomatis di browser ini dan dapat dibaca halaman publik.</p>
+          </div>
+          <div class="admin-toolbar">
+            <a class="admin-secondary-button" href="index.html">Lihat situs</a>
+            <button class="admin-secondary-button" id="export-data" type="button">Export Data</button>
+            <label class="admin-secondary-button import-button" for="import-file">Import Data</label>
+            <input id="import-file" type="file" accept=".js,.json,application/json,text/javascript" hidden>
+            <button class="admin-danger-button" id="reset-data" type="button">Reset ke Awal</button>
+            <button class="admin-secondary-button" id="admin-logout" type="button">Keluar</button>
+          </div>
+        </div>
+
+        <p class="admin-save-status" id="save-status" role="status" aria-live="polite">Memuat data sekolah…</p>
+        <div class="admin-storage-note">Data disimpan di <code>localStorage</code> pada browser ini. Gunakan <strong>Export Data</strong> untuk menyimpan salinan atau memindahkan perubahan ke perangkat lain.</div>
+
+        <form class="admin-settings" id="school-settings" autocomplete="off">
+          <details class="admin-section" open>
+            <summary>Identitas &amp; beranda</summary>
+            <div class="admin-field-grid">
+              <label class="admin-field">Nama sekolah<input name="namaSekolah" type="text"></label>
+              <label class="admin-field">Slogan<input name="slogan" type="text"></label>
+              <label class="admin-field admin-field-wide">Deskripsi beranda<textarea name="deskripsiHero" rows="3"></textarea></label>
+              <div class="admin-field admin-field-wide">
+                <span class="admin-label">Foto beranda</span>
+                <div class="photo-editor" data-photo-editor="fotoHero">
+                  <input class="photo-url" type="text" placeholder="https://... atau foto yang diunggah">
+                  <label class="upload-button">Unggah foto<input class="photo-upload" type="file" accept="image/*" hidden></label>
+                  <img class="photo-preview" alt="Pratinjau foto beranda" hidden>
+                </div>
+              </div>
+              <label class="admin-field">Ikon kartu pertama<input name="kartuHero0ikon" type="text"></label>
+              <label class="admin-field">Judul kartu pertama<input name="kartuHero0judul" type="text"></label>
+              <label class="admin-field">Keterangan kartu pertama<input name="kartuHero0keterangan" type="text"></label>
+              <label class="admin-field">Ikon kartu kedua<input name="kartuHero1ikon" type="text"></label>
+              <label class="admin-field">Judul kartu kedua<input name="kartuHero1judul" type="text"></label>
+              <label class="admin-field">Keterangan kartu kedua<input name="kartuHero1keterangan" type="text"></label>
+              <div class="admin-field admin-field-wide">
+                <span class="admin-label">Foto tentang sekolah</span>
+                <div class="photo-editor" data-photo-editor="fotoTentang">
+                  <input class="photo-url" type="text" placeholder="https://... atau foto yang diunggah">
+                  <label class="upload-button">Unggah foto<input class="photo-upload" type="file" accept="image/*" hidden></label>
+                  <img class="photo-preview" alt="Pratinjau foto tentang sekolah" hidden>
+                </div>
+              </div>
+              <label class="admin-field">Keterangan foto tentang sekolah<input name="captionTentang" type="text"></label>
+              <label class="admin-field admin-field-wide">Judul tentang sekolah<input name="judulTentang" type="text"></label>
+              <label class="admin-field admin-field-wide">Tentang kami<textarea name="tentangKami" rows="5"></textarea></label>
+            </div>
+          </details>
+
+          <details class="admin-section" open>
+            <summary>Visi, misi &amp; kontak</summary>
+            <div class="admin-field-grid">
+              <label class="admin-field admin-field-wide">Visi<textarea name="visi" rows="3"></textarea></label>
+              <label class="admin-field admin-field-wide">Catatan visi<textarea name="catatanVisi" rows="2"></textarea></label>
+              <label class="admin-field admin-field-wide">Misi (satu butir per baris)<textarea name="misi" rows="5"></textarea></label>
+              <label class="admin-field">Nomor WhatsApp (format 628xxxxxxxxxx)<input name="nomorWhatsApp" type="text" inputmode="tel"></label>
+              <label class="admin-field">Email<input name="email" type="email"></label>
+              <label class="admin-field admin-field-wide">Alamat<textarea name="alamat" rows="2"></textarea></label>
+              <label class="admin-field">Jam operasional<input name="jamOperasional" type="text"></label>
+              <label class="admin-field">NPSN<input name="npsn" type="text" inputmode="numeric"></label>
+              <label class="admin-field admin-field-wide">Tautan Google Maps<input name="linkGoogleMaps" type="url" placeholder="https://maps.google.com/..."></label>
+            </div>
+          </details>
+
+          <details class="admin-section">
+            <summary>Warna tema</summary>
+            <p class="admin-section-help">Pilih warna; perubahan diterapkan ke variabel warna situs.</p>
+            <div class="admin-color-grid">
+              <label class="color-field"><span>Warna utama</span><input name="warnaTema.utama" type="color"></label>
+              <label class="color-field"><span>Warna aksen</span><input name="warnaTema.aksen" type="color"></label>
+              <label class="color-field"><span>Warna latar</span><input name="warnaTema.latar" type="color"></label>
+            </div>
+          </details>
+
+          <details class="admin-section">
+            <summary>Keterangan contoh yang tampil di situs</summary>
+            <div class="admin-field-grid">
+              <label class="admin-field admin-field-wide">Catatan aktivitas<textarea name="catatanAktivitas" rows="2"></textarea></label>
+              <label class="admin-field admin-field-wide">Catatan profil guru<textarea name="catatanGuru" rows="2"></textarea></label>
+              <label class="admin-field admin-field-wide">Catatan testimoni<textarea name="catatanTestimoni" rows="2"></textarea></label>
+            </div>
+          </details>
+        </form>
+
+        <div class="admin-collections" id="collection-editors"></div>
+        <div class="admin-bottom-actions">
+          <button class="admin-secondary-button" id="export-data-bottom" type="button">Export Data</button>
+          <button class="admin-danger-button" id="reset-data-bottom" type="button">Reset ke Awal</button>
+          <a class="button button-green" href="index.html">Buka halaman publik <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

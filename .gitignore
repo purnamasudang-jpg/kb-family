@@ -1,0 +1,9 @@
+# File Explorer dan macOS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editor dan log lokal
+.vscode/
+.idea/
+*.log
