@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+
+Sitemap: https://purnamasudang-jpg.github.io/kb-family/sitemap.xml

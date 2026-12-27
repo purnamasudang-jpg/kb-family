@@ -298,8 +298,7 @@ let revealObserver = null;
 function renderPublicSite(data) {
   publicData = data;
   applyTheme(data);
-  document.title = data.namaSekolah || 'KB Family';
-  document.querySelector('meta[name="description"]').content = data.deskripsiHero;
+  document.title = `${data.namaSekolah || 'KB Family'} Kec. Cibinong`;
   document.querySelectorAll('[data-school-name]').forEach((element) => {
     element.textContent = data.namaSekolah;
   });
